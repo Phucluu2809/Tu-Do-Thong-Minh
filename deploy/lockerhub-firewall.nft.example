@@ -1,0 +1,17 @@
+# Xác định dải IP quản trị trước khi áp dụng. Mẫu chặn SSH từ nguồn khác.
+# Chỉ áp dụng tại console Pi hoặc có đường khôi phục, dùng nft -c để kiểm tra.
+define management_ipv4 = 192.168.1.0/24
+
+table inet lockerhub_filter {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iifname "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        ip protocol udp udp sport 67 udp dport 68 accept
+        ip6 nexthdr udp udp sport 547 udp dport 546 accept
+        ip saddr $management_ipv4 tcp dport 22 accept
+        tcp dport 443 accept
+    }
+}

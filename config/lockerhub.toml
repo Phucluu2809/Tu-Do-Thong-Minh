@@ -1,0 +1,33 @@
+# Cấu hình chế độ chạy LockerHub. Sửa active_mode rồi khởi động lại gateway.
+# Bí mật Firebase, đường dẫn credential và dữ liệu hiệu chuẩn vẫn ở .env.
+active_mode = "production"
+
+# Công cụ DEV: tắt sau khi thử nghiệm xong rồi restart gateway.
+[dev]
+reset_enabled = false
+# Dùng mã nhận hàng một lần khi webcam chưa hoạt động.
+pickup_by_account_enabled = false
+
+[profiles.demo]
+storage_backend = "legacy"
+hardware_driver = "simulated"
+database = "memory"
+authentication = "demo"
+admin_manual_control = true
+
+[profiles.hardware]
+storage_backend = "legacy"
+hardware_driver = "gpio"
+database = "memory"
+authentication = "demo"
+admin_manual_control = true
+# Bộ chống kẹt độc lập trên tủ do người vận hành xác nhận.
+independent_close_interlock = true
+
+[profiles.production]
+storage_backend = "legacy"
+hardware_driver = "gpio"
+database = "firestore"
+authentication = "firebase"
+admin_manual_control = true
+independent_close_interlock = true

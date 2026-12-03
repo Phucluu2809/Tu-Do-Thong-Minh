@@ -1,0 +1,14 @@
+[Unit]
+Description=Send LockerHub keep-alive over HTTPS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+EnvironmentFile=/etc/lockerhub/heartbeat.env
+ExecStart=/home/pi/IoT_TuDoThongMinh/.venv/bin/python /home/pi/IoT_TuDoThongMinh/tools/lockerhub_heartbeat.py
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

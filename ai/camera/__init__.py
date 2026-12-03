@@ -1,0 +1,1 @@
+"""Shared USB camera capture."""

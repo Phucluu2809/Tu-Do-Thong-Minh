@@ -1,0 +1,4 @@
+# Cài với auditd nếu Pi có audit kernel. Sửa path theo máy trước khi nạp.
+-w /home/pi/IoT_TuDoThongMinh/config/lockerhub.toml -p wa -k lockerhub_config
+-w /home/pi/IoT_TuDoThongMinh/.env -p wa -k lockerhub_config
+-w /etc/systemd/system/lockerhub.service -p wa -k lockerhub_config

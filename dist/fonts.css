@@ -1,0 +1,2 @@
+/* System fonts keep kiosk rendering available offline; no external font request. */
+@font-face{font-family:'Locker Sans';src:local('Inter'),local('Segoe UI'),local('DejaVu Sans');font-display:swap;font-weight:100 900}

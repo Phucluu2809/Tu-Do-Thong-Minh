@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Browser authenticates through the gateway. Admin SDK uses server IAM.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

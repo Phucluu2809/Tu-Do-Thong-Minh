@@ -1,0 +1,5 @@
+# Chỉ cài sau khi xác nhận đăng nhập bằng khóa hoạt động trong một phiên SSH khác.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes

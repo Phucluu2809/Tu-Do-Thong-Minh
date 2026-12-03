@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142738">
+  <meta name="description" content="LockerHub — hệ thống tủ giao nhận thông minh cho cư dân và ban quản lý tòa nhà.">
+  <title>LockerHub · Tủ giao nhận thông minh</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/design.css?v=20261203-qr-guide">
+  <script src="/config.js"></script>
+  <script type="module" src="/app.js?v=20261203-timed-close"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Đến nội dung chính</a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <a href="#station" class="brand" aria-label="LockerHub, trang chủ"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Locker<span class="brand-light">Hub</span><small>Tủ giao nhận</small></span></a>
+      <button class="mobile-menu" id="mobile-menu" type="button" aria-expanded="false" aria-controls="navigation"><span aria-hidden="true">☰</span> Menu</button>
+      <div class="workspace"><span class="workspace-icon" id="building-icon"></span><div><strong id="building-label">LockerHub</strong><span>Sảnh chính · <b id="locker-label">LH-01</b></span></div></div>
+      <nav id="navigation" aria-label="Các trang LockerHub"></nav>
+      <div class="sidebar-bottom">
+        <div class="device-status"><span class="status-dot" id="connection-dot"></span><div><strong id="connection-label">Đang kết nối…</strong><small id="mode-label">Raspberry Pi Gateway</small></div></div>
+        <div id="profile"></div>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="topbar"><div class="breadcrumb"><strong id="breadcrumb">Trạm giao nhận</strong></div><div class="topbar-right"><span id="today"></span><button class="icon-button" data-action="help" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">?</button><button class="icon-button" id="top-logout" data-action="logout" aria-label="Đăng xuất" title="Đăng xuất" hidden></button><span class="avatar" id="top-avatar">LH</span></div></header>
+      <main id="main" tabindex="-1"><div class="loading-screen"><span class="spinner"></span> Đang khởi động LockerHub…</div></main>
+      <footer><span>LockerHub · Raspberry Pi 4</span><span id="footer-mode">Gateway</span></footer>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-content"></div></dialog>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+  <noscript>Vui lòng bật JavaScript để sử dụng LockerHub.</noscript>
+</body>
+</html>
