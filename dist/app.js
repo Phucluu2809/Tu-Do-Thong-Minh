@@ -15,7 +15,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusNames = { waiting: 'Chờ giao', deposit: 'Đang gửi', stored: 'Đã gửi tủ', pickup: 'Đang lấy', done: 'Đã nhận', needs_review: 'Cần xử lý đơn', cancelled: 'Đã hủy' };
 const statusColors = { waiting: 'amber', deposit: 'blue', stored: 'green', pickup: 'blue', done: 'gray', needs_review: 'amber', cancelled: 'gray' };
-const titles = { station: 'Trạm giao nhận', overview: 'Tổng quan', lockers: 'Quản lý ngăn tủ', orders: 'Đơn hàng', activity: 'Nhật ký hoạt động', help: 'Hướng dẫn sử dụng', system: 'Thông tin hệ thống' };
+const titles = { station: 'Trạm giao nhận', overview: 'Tổng quan', lockers: 'Quản lý ngăn tủ', orders: 'Đơn hàng', account: 'Quản lý tài khoản', activity: 'Nhật ký hoạt động', help: 'Hướng dẫn sử dụng', system: 'Thông tin hệ thống' };
 let user = null, data = { orders: [], slots: [], events: [] }, page = 'station', phase = 'deposit';
 let stream = null, cameraMessage = '', loadingState = false, actionBusy = false;
 let cameraPollTimer = null, cameraImage = '', lastCameraCode = '', clientBarcodeDetector = null;
@@ -38,6 +38,7 @@ const modalContent = $('.modal-content', modal);
 const toasts = $('#toasts');
 modal.addEventListener('close', () => {
   stopFaceDeviceCamera();
+  if (!modal.open) $('#account-portrait', modal)?.removeAttribute('src');
   if (!modal.open && toasts.parentElement === modal) document.body.append(toasts);
 });
 
@@ -107,11 +108,11 @@ function updateShell() {
   const avatar = ({admin: 'QL', resident: 'CD', viewer: 'GS'})[role] || 'LH';
   const roleLabel = ({admin: 'Quản trị viên', resident: `Căn hộ ${esc(user?.apt)}`, viewer: 'Tài khoản chỉ xem'})[role];
   const links = user?.role === 'admin' ? [['overview','grid'],['lockers','locker'],['orders','package'],['activity','activity']] : user ? [['overview','grid'],['orders','package']] : [['station','scan']];
-  if (user && user.role !== 'viewer') links.push(['station','scan']);
+  if (role === 'admin') links.push(['station','scan']);
+  if (role === 'resident') links.push(['account','user']);
   if (user?.role === 'viewer') links.splice(1);
   $('#navigation').innerHTML = links.map(([key, symbol]) => `<a href="#${key}" class="nav-link ${page === key ? 'active' : ''}" ${page === key ? 'aria-current="page"' : ''}>${icon(symbol)}${user?.role === 'resident' && key === 'orders' ? 'Đơn hàng của tôi' : titles[key]}</a>`).join('') + `<div class="nav-separator"></div><a href="#help" class="nav-link ${page === 'help' ? 'active' : ''}" ${page === 'help' ? 'aria-current="page"' : ''}>${icon('help')}Hướng dẫn sử dụng</a>${user?.role === 'admin' ? `<a href="#system" class="nav-link ${page === 'system' ? 'active' : ''}" ${page === 'system' ? 'aria-current="page"' : ''}>${icon('settings')}Thông tin hệ thống</a>` : ''}`;
   $('#profile').innerHTML = user ? `<div class="profile"><span class="avatar">${avatar}</span><div><strong>${esc(user.name || user.email)}</strong><small>${roleLabel}</small></div><button class="icon-button" data-action="logout" aria-label="Đăng xuất" title="Đăng xuất">${icon('logout')}</button></div>` : `<button class="btn btn-full btn-soft" data-action="login">${icon('login')} Đăng nhập tài khoản</button>`;
-  $('#breadcrumb').textContent = titles[page];
   $('#top-avatar').textContent = avatar;
   $('#top-avatar').title = user?.email || 'LockerHub';
   $('#top-logout').hidden = !user;
@@ -127,10 +128,13 @@ function actions() {
 function render() {
   updateShell();
   if (page !== 'station') stopCamera();
-  const renderers = { station: renderStation, overview: user?.role === 'admin' ? renderAdmin : user?.role === 'viewer' ? renderViewer : renderResident, lockers: renderLockers, orders: renderOrdersPage, activity: renderActivity, help: renderHelp, system: renderSystem };
+  const renderers = { station: renderStation, overview: user?.role === 'admin' ? renderAdmin : user?.role === 'viewer' ? renderViewer : renderResident, lockers: renderLockers, orders: renderOrdersPage, account: renderAccount, activity: renderActivity, help: renderHelp, system: renderSystem };
   const main = $('#main');
   main.dataset.page = page;
+  main.dataset.role = user?.role || 'guest';
   main.innerHTML = (renderers[page] || renderStation)();
+  if (page === 'account') void refreshAccountFace();
+  if (page === 'system') void pollOtaStatus();
   if (page === 'station' && stream) attachCamera();
   setCameraPending(cameraPending);
   if (page === 'station') { paintDiagnostics(); pollDiagnostics(); }
@@ -241,7 +245,72 @@ function renderResident() {
     <button class="btn btn-primary resident-pickup-button" data-action="resident-pickup">${icon('scan')}Nhận hàng</button>
     <button class="btn" data-action="issue-pickup-otp">Tạo mã nhận hàng</button>
   </div>` : '';
-  return heading(`Xin chào, ${user.name || 'cư dân'}!`, `Căn hộ <strong>${esc(user.apt)}</strong>`, actions()) + banner() + `<div class="welcome-card"><div><h2>${welcomeTitle}</h2><p>${welcomeText}</p>${pickupAction}</div>${icon('package')}</div>` + metrics(true) + `<div class="resident-layout">${orderPanel(false)}<aside class="resident-aside"><section class="panel"><div class="panel-header"><h2>Nhận hàng</h2></div><div class="panel-body"><ul class="tip-list"><li>${icon('scan')}Chọn “Nhận hàng” tại trạm.</li><li>${icon('face')}${pickupGuide}</li><li>${icon('checkCircle')}Lấy kiện và đóng cửa.</li></ul></div></section><section class="panel"><div class="panel-header"><h2>Tài khoản</h2></div><div class="panel-body"><div class="account-row"><span>Căn hộ</span><strong>${esc(user.apt)}</strong></div><div class="account-row"><span>Cụm tủ</span><strong>${esc(config.locker)}</strong></div><button class="btn btn-soft btn-full" data-action="face-profile">${icon('face')}Khuôn mặt của tôi</button></div></section></aside></div>` + strip();
+  return heading(`Xin chào, ${user.name || 'cư dân'}!`, `Căn hộ <strong>${esc(user.apt)}</strong>`, actions()) + banner() + `<div class="welcome-card"><div><h2>${welcomeTitle}</h2><p>${welcomeText}</p>${pickupAction}</div>${icon('package')}</div>` + metrics(true) + orderPanel(false) + strip();
+}
+
+function renderAccount() {
+  const details = [['Họ và tên', user.name], ['Email đăng nhập', user.email], ['Căn hộ', user.apt],
+    ['Cụm tủ', user.locker || config.locker]];
+  return heading('Quản lý tài khoản', 'Thông tin cá nhân và khuôn mặt dùng để nhận hàng.') +
+    `<div class="system-details"><section class="panel"><h2>Thông tin cá nhân</h2>
+      ${details.map(([label, value]) => `<div class="account-row"><span>${label}</span><strong>${esc(value || '—')}</strong></div>`).join('')}
+    </section><section class="panel"><h2>Khuôn mặt nhận hàng</h2>
+      <p id="account-face-status" role="status">${faceEnabled ? 'Đang kiểm tra mẫu khuôn mặt…' : 'Đăng ký khuôn mặt chỉ có trên tủ thật hoặc chế độ kiểm thử phần cứng.'}</p>
+      <button class="btn btn-soft" data-action="face-profile" ${faceEnabled ? '' : 'disabled'}>${icon('face')}Quản lý khuôn mặt</button>
+    </section></div>`;
+}
+
+async function refreshAccountFace() {
+  const status = $('#account-face-status');
+  if (!status || !faceEnabled || user?.role !== 'resident') return;
+  try {
+    const {enrolled} = await api('face');
+    if (status.isConnected) status.textContent = enrolled ? 'Đã đăng ký khuôn mặt' : 'Chưa đăng ký khuôn mặt';
+  } catch (error) {
+    if (status.isConnected) status.textContent = `Không đọc được trạng thái. ${error.message}`;
+  }
+}
+
+function portraitControls() {
+  return `<section class="face-portrait-section"><h3>Ảnh chân dung</h3>
+    <div class="face-portrait-layout">
+      <div class="account-portrait"><span id="account-portrait-placeholder" aria-hidden="true">${icon('user')}</span>
+        <img id="account-portrait" alt="Ảnh chân dung của tôi" hidden></div>
+      <div>
+        <p id="account-portrait-status" role="status">Đang tải ảnh chân dung…</p>
+        <div class="form-field"><label for="account-portrait-file">Chọn ảnh JPG hoặc PNG, tối đa 2 MB</label>
+          <input id="account-portrait-file" type="file" accept="image/jpeg,image/png"></div>
+        <div class="heading-actions"><button type="button" class="btn btn-primary" data-action="portrait-save">Lưu ảnh</button>
+          <button type="button" class="btn" data-action="portrait-delete" hidden>Xóa ảnh</button></div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function portraitError(error) {
+  return error.status === 404
+    ? 'Gateway chưa hỗ trợ ảnh chân dung. Hãy khởi động lại gateway để nạp bản cập nhật.'
+    : error.message;
+}
+
+async function refreshAccountPortrait() {
+  const picture = $('#account-portrait');
+  const status = $('#account-portrait-status');
+  const placeholder = $('#account-portrait-placeholder');
+  const remove = $('[data-action="portrait-delete"]');
+  if (!modal.open || !picture || !faceEnabled || user?.role !== 'resident') return;
+  try {
+    const {image} = await api('face/portrait');
+    if (!modal.open || !picture.isConnected) return;
+    if (image) picture.src = 'data:image/jpeg;base64,' + image;
+    else picture.removeAttribute('src');
+    picture.hidden = !image;
+    remove.hidden = !image;
+    placeholder.hidden = Boolean(image);
+    status.textContent = image ? 'Ảnh này chỉ hiển thị cho tài khoản của bạn.' : 'Bạn chưa thêm ảnh chân dung.';
+  } catch (error) {
+    if (modal.open && status.isConnected) status.textContent = portraitError(error);
+  }
 }
 
 function orderPanel(preview = false) {
@@ -293,6 +362,7 @@ function renderActivity() {
 function renderStation() {
   const sending = phase === 'deposit';
   const automaticButtons = config.stationButtons?.enabled && config.mode !== 'demo';
+  const cameraSending = sending && config.mode === 'production';
   const pickupFace = !sending && faceEnabled;
   const description = sending
     ? 'Dùng mã vận đơn mà cư dân đã đăng ký.'
@@ -317,10 +387,10 @@ function renderStation() {
           <span><strong>${title}</strong><small>${detail}</small></span>
         </button>`).join('')}
     </div>
-    <section id="station-workflow" class="panel station-form" aria-label="${sending ? 'Gửi hàng' : 'Nhận hàng'}">
+    <section id="station-workflow" class="panel station-form${pickupFace ? ' station-face-workflow' : ''}" aria-label="${sending ? 'Gửi hàng' : 'Nhận hàng'}">
         <h2>${sending ? 'Mã vận đơn của kiện hàng' : pickupFace ? 'Xác thực để nhận hàng' : 'Mã của kiện cần nhận'}</h2>
         <p>${description}</p>
-        ${pickupFace ? `
+        ${pickupFace ? `<div class="station-face-method">
           <button type="button" class="btn btn-primary btn-full btn-large" data-action="scan-face">${icon('face')}Quét mặt</button>
           ${automaticButtons ? '<p class="field-hint">Bạn cũng có thể nhấn nút quét mặt trên tủ.</p>' : ''}
           ${config.pickupByAccountEnabled ? `<details class="account-pickup">
@@ -336,10 +406,12 @@ function renderStation() {
               <button type="submit" class="btn btn-soft btn-full btn-large">${icon('unlock')}Nhận hàng bằng tài khoản</button>
             </form>
           </details>` : ''}
-        ` : `<form id="station-form">
-          ${sending && config.mode === 'production' ? `<button type="button" class="btn btn-soft btn-full scan-native-button" data-action="scan-native">${icon('scan')}Quét mã bằng camera</button>` : ''}
-          ${sending && automaticButtons ? '<p class="field-hint">Bạn cũng có thể nhấn nút QR trên tủ để bắt đầu quét.</p>' : ''}
-          <div class="form-field">
+        </div>` : `<form id="station-form"${cameraSending ? ' class="station-send-methods"' : ''}>
+          ${cameraSending ? `<div class="station-scan-method">
+            <button type="button" class="btn btn-soft btn-full scan-native-button" data-action="scan-native">${icon('scan')}Quét mã bằng camera</button>
+            ${automaticButtons ? '<p class="field-hint">Bạn cũng có thể nhấn nút QR trên tủ để bắt đầu quét.</p>' : ''}
+          </div>` : sending && automaticButtons ? '<p class="field-hint">Bạn cũng có thể nhấn nút QR trên tủ để bắt đầu quét.</p>' : ''}
+          <div class="station-manual-method"><div class="form-field">
             <label for="station-code">Mã vận đơn</label>
             <div class="input-wrap">
               <input id="station-code" name="code" placeholder="${sending && testMode ? 'Ví dụ: VN1001' : 'Nhập mã vận đơn'}" required minlength="3" maxlength="64" pattern="(?:[A-Za-z0-9_]|-){3,64}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="station-code-hint">${icon('scan')}
@@ -348,6 +420,7 @@ function renderStation() {
           </div>
           <div class="dialog-error" id="station-error" role="alert"></div>
           <button class="btn btn-primary btn-full btn-large" type="submit">${icon(sending ? 'scan' : 'face')}${submitLabel}</button>
+          </div>
         </form>`}
         ${sending ? '' : `<details class="account-pickup">
           <summary>Nhận bằng mã một lần</summary>
@@ -623,9 +696,33 @@ function renderHelp() {
   return heading('Hướng dẫn sử dụng', 'Những điều bạn cần để bắt đầu giao nhận cùng LockerHub.', user ? `<button class="btn" data-action="dashboard">${icon('grid')}Về trang của tôi</button>` : `<button class="btn btn-primary" data-action="login">${icon('login')}Đăng nhập</button>`) + `<div class="help-grid"><section class="panel help-card">${icon('truck')}<h2>Tôi là người giao hàng</h2><ol><li>Chọn <strong>Gửi hàng</strong> tại máy trạm ở sảnh.</li><li>Quét hoặc nhập mã đã được cư dân đăng ký. Bấm kiểm tra để mở ngăn.</li><li>Đặt kiện vào đúng ngăn được chỉ định.</li><li>Rời tay và đồ vật khỏi vùng cửa. ${autoConfig.timedCloseSeconds != null ? 'Tủ gửi lệnh đóng khi bộ đếm trên LCD hết giờ.' : 'Làm theo hướng dẫn đóng cửa trên màn hình.'} Chờ tủ xác nhận.</li></ol></section><section class="panel help-card">${icon('user')}<h2>Tôi là cư dân</h2><ol><li>Đăng nhập tài khoản do ban quản lý cấp.</li><li>Chọn <strong>Đăng ký đơn hàng</strong>, nhập mã vận đơn trước khi shipper đến.</li><li>Khi đơn “Đã gửi tủ”, đến sảnh và chọn <strong>Nhận hàng</strong>.</li><li>${faceEnabled ? 'Bấm Quét mặt trên web hoặc nhấn nút quét mặt trên tủ nếu có. Nhìn vào camera, rồi lấy hàng ở các ngăn được chỉ định.' : 'Nhập mã của kiện đang trong tủ để mô phỏng nhận hàng.'} Làm theo hướng dẫn đóng cửa.</li></ol></section><section class="panel help-card">${icon('shield')}<h2>Tôi là quản lý</h2><ol><li>Xem tổng quan 4 ngăn và số đo cảm biến.</li><li>Tra cứu vận đơn, căn hộ và lịch sử giao nhận.</li><li>Ngăn “Cần kiểm tra” phải được kiểm tra thực tế trước khi cấp phát lại.</li><li>Ở production, tạo tài khoản cư dân tại máy trạm; quyền Admin và nhập mẫu mặt vẫn dùng công cụ quản trị.</li></ol></section></div><section class="help-notice"><h3>Khi cần hỗ trợ</h3><p class="no-margin">Mã không hợp lệ: kiểm tra lại với cư dân. Không nhận diện được khuôn mặt: nhìn thẳng camera, đảm bảo đủ sáng và liên hệ ban quản lý nếu chưa có mẫu mặt. Tủ đầy hoặc cảm biến báo lỗi: chờ quản lý hỗ trợ. Nếu mất mạng giữa lượt giao nhận, giữ nguyên trang và thử lại sau khi có kết nối.</p></section>`;
 }
 
+let otaPolling = false;
+async function pollOtaStatus() {
+  const panel = $('#ota-status');
+  if (!panel || user?.role !== 'admin' || otaPolling) return;
+  otaPolling = true;
+  try {
+    const current = await api('admin/ota', undefined, undefined, 5000);
+    const label = {waiting_idle:'Chờ tủ rảnh', installing:'Đang chuyển phiên bản',
+      success:'Thành công', rejected:'Đã từ chối', rolled_back:'Đã khôi phục', error:'Lỗi cập nhật'};
+    const rows = [
+      ['Phiên bản đang chạy', current.running || '—'],
+      ['Phiên bản đích', current.target || '—'],
+      ['Kết quả OTA', current.enabled ? label[current.state] || 'Chưa có lượt cập nhật' : 'Chưa bật OTA'],
+      ['Chi tiết', current.detail || '—'],
+      ['Cập nhật lúc', date(current.at)],
+    ];
+    panel.innerHTML = rows.map(([key, value]) => `<div class="account-row"><span>${key}</span><strong>${esc(value)}</strong></div>`).join('');
+  } catch {
+    panel.textContent = 'Chưa đọc được trạng thái cập nhật. Đang thử lại…';
+  } finally {
+    otaPolling = false;
+  }
+}
+
 function renderSystem() {
   const runtime = config.runtimeConfig || {};
-  return heading('Thông tin hệ thống.', 'Cấu hình vận hành của cụm tủ tại tòa nhà.', actions()) + banner() + `<div class="system-details"><section class="panel"><h2>Cụm tủ & kết nối</h2>${[['Tòa nhà',config.building],['Mã cụm',config.locker],['Số ngăn','4'],['Gateway',connected ? 'Đã kết nối' : 'Mất kết nối'],['Chế độ',modeLabel],['File chọn chế độ',runtime.file || 'config/lockerhub.toml'],['Lần cập nhật',date(data.updatedAt)]].map(([key,value]) => `<div class="account-row"><span>${key}</span><strong>${esc(value)}</strong></div>`).join('')}</section><section class="panel"><h2>Điều khiển & dữ liệu</h2><p>Đổi demo / hardware / production tại <strong>${esc(runtime.file || 'config/lockerhub.toml')}</strong> rồi khởi động lại gateway. Chân BCM và hiệu chuẩn phần cứng vẫn lấy từ .env.</p><div class="account-row"><span>Driver phần cứng</span><strong>${esc(runtime.hardwareDriver || (config.mode === 'demo' ? 'simulated' : 'gpio'))}</strong></div><div class="account-row"><span>Góc đóng cửa mặc định</span><strong>${esc(servoConfig.closedAngle)}°</strong></div><div class="account-row"><span>Góc mở cửa mặc định</span><strong>${esc(servoConfig.openAngle)}°</strong></div><div class="account-row"><span>Cơ sở dữ liệu</span><strong>${config.storage === 'sqlite' ? 'SQLite tại Pi · outbox Firestore' : config.mode === 'production' ? 'Cloud Firestore' : 'Dữ liệu mẫu trong RAM'}</strong></div><div class="account-row"><span>Điều khiển thủ công Admin</span><strong>${runtime.adminManualControl ? 'Đang bật · không ghi database' : 'Đang tắt'}</strong></div><div class="account-row"><span>Phân quyền</span><strong>${testMode ? 'Tài khoản thử' : 'Firebase custom claims'}</strong></div><p class="section-spacer no-margin">Lệnh Admin chỉ thực hiện tại máy trạm và không thay đổi đơn hàng. Cửa được gửi lệnh mở/đóng nhưng chưa có cảm biến xác nhận khóa.</p></section></div>`;
+  return heading('Thông tin hệ thống.', 'Cấu hình vận hành của cụm tủ tại tòa nhà.', actions()) + banner() + `<div class="system-details"><section class="panel"><h2>Cụm tủ & kết nối</h2>${[['Tòa nhà',config.building],['Mã cụm',config.locker],['Số ngăn','4'],['Gateway',connected ? 'Đã kết nối' : 'Mất kết nối'],['Chế độ',modeLabel],['File chọn chế độ',runtime.file || 'config/lockerhub.toml'],['Lần cập nhật',date(data.updatedAt)]].map(([key,value]) => `<div class="account-row"><span>${key}</span><strong>${esc(value)}</strong></div>`).join('')}</section><section class="panel"><h2>Điều khiển & dữ liệu</h2><p>Đổi demo / hardware / production tại <strong>${esc(runtime.file || 'config/lockerhub.toml')}</strong> rồi khởi động lại gateway. Chân BCM và hiệu chuẩn phần cứng vẫn lấy từ .env.</p><div class="account-row"><span>Driver phần cứng</span><strong>${esc(runtime.hardwareDriver || (config.mode === 'demo' ? 'simulated' : 'gpio'))}</strong></div><div class="account-row"><span>Góc đóng cửa mặc định</span><strong>${esc(servoConfig.closedAngle)}°</strong></div><div class="account-row"><span>Góc mở cửa mặc định</span><strong>${esc(servoConfig.openAngle)}°</strong></div><div class="account-row"><span>Cơ sở dữ liệu</span><strong>${config.storage === 'sqlite' ? 'SQLite tại Pi · outbox Firestore' : config.mode === 'production' ? 'Cloud Firestore' : 'Dữ liệu mẫu trong RAM'}</strong></div><div class="account-row"><span>Điều khiển thủ công Admin</span><strong>${runtime.adminManualControl ? 'Đang bật · không ghi database' : 'Đang tắt'}</strong></div><div class="account-row"><span>Phân quyền</span><strong>${testMode ? 'Tài khoản thử' : 'Firebase custom claims'}</strong></div><p class="section-spacer no-margin">Lệnh Admin chỉ thực hiện tại máy trạm và không thay đổi đơn hàng. Cửa được gửi lệnh mở/đóng nhưng chưa có cảm biến xác nhận khóa.</p></section><section class="panel"><h2>Cập nhật OTA</h2><div id="ota-status">Đang đọc trạng thái cập nhật…</div></section></div>`;
 }
 
 function showModal(html, locked = false) {
@@ -739,9 +836,10 @@ async function faceDialog(message = '') {
   try {
     if (faceEnabled) enrolled = (await api('face')).enrolled;
     const faceDisabled = !faceEnabled;
-    showModal(`<div class="modal-top"><div><h2 id="modal-title">Khuôn mặt của tôi</h2><p>${enrolled ? 'Đã có mẫu mặt. Đăng ký lại sẽ thay mẫu hiện tại.' : 'Chưa có mẫu mặt để xác thực khi nhận hàng.'}</p></div><button class="icon-button" data-action="close-modal" aria-label="Đóng">${icon('close')}</button></div><p>Mẫu này được gắn với tài khoản của bạn, căn hộ <strong>${esc(user.apt)}</strong>. Đứng một mình, nhìn thẳng và đủ sáng.</p>${faceDisabled ? '<p class="dialog-error">Đăng ký khuôn mặt cần chạy hardware hoặc production và đăng nhập bằng tài khoản cư dân.</p>' : ''}<label class="face-consent"><input id="face-consent" type="checkbox" ${faceDisabled ? 'disabled' : ''}> Tôi đồng ý dùng ảnh/khuôn mặt của mình để xác thực nhận hàng.</label><div class="form-field"><label for="face-photo">Hoặc chọn ảnh chân dung (JPG/PNG, tối đa 2 MB)</label><input id="face-photo" type="file" accept="image/jpeg,image/png" ${faceDisabled ? 'disabled' : ''}></div><video id="face-device-video" class="face-preview face-camera-video" autoplay playsinline hidden></video><img id="face-preview" class="face-preview" alt="Ảnh chân dung đã chọn hoặc chụp" hidden><div id="face-error" class="dialog-error" role="alert">${esc(message)}</div><div class="face-actions"><button class="btn btn-primary btn-full" type="button" data-action="face-device-camera" ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Mở camera thiết bị</button><button class="btn btn-primary btn-full" type="button" data-action="face-device-capture" hidden ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Chụp & đăng ký khuôn mặt</button><button class="btn btn-soft btn-full" type="button" data-action="face-device-stop" hidden ${faceDisabled ? 'disabled' : ''}>Tắt camera thiết bị</button><button class="btn btn-soft btn-full" type="button" data-action="face-upload" ${faceDisabled ? 'disabled' : ''}>${icon('upload')}Đăng ký bằng ảnh</button><button class="btn btn-soft btn-full" type="button" data-action="face-capture" ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Quét webcam tại Pi</button></div><p class="modal-note">${config.mode === 'hardware' ? 'Mẫu cư dân thử lưu ở thư mục tạm riêng, không dùng FACE_DIR production. ' : ''}Camera laptop/điện thoại chỉ bật sau khi bạn đồng ý và cấp quyền; ảnh chỉ gửi khi bấm chụp. Máy chủ lưu mẫu nhận diện gắn với tài khoản, không lưu ảnh gốc. Khi nhận hàng, xác thực vẫn diễn ra tại webcam Pi ở trạm.</p>`);
+    showModal(`<div class="modal-top"><div><h2 id="modal-title">Khuôn mặt của tôi</h2><p>${enrolled ? 'Đã có mẫu mặt. Đăng ký lại sẽ thay mẫu hiện tại.' : 'Chưa có mẫu mặt để xác thực khi nhận hàng.'}</p></div><button class="icon-button" data-action="close-modal" aria-label="Đóng">${icon('close')}</button></div>${faceEnabled ? portraitControls() : ''}<p>Mẫu này được gắn với tài khoản của bạn, căn hộ <strong>${esc(user.apt)}</strong>. Đứng một mình, nhìn thẳng và đủ sáng.</p>${faceDisabled ? '<p class="dialog-error">Đăng ký khuôn mặt cần chạy hardware hoặc production và đăng nhập bằng tài khoản cư dân.</p>' : ''}<label class="face-consent"><input id="face-consent" type="checkbox" ${faceDisabled ? 'disabled' : ''}> Tôi đồng ý dùng ảnh/khuôn mặt của mình để xác thực nhận hàng.</label><div class="form-field"><label for="face-photo">Hoặc chọn ảnh chân dung (JPG/PNG, tối đa 2 MB)</label><input id="face-photo" type="file" accept="image/jpeg,image/png" ${faceDisabled ? 'disabled' : ''}></div><video id="face-device-video" class="face-preview face-camera-video" autoplay playsinline hidden></video><img id="face-preview" class="face-preview" alt="Ảnh chân dung đã chọn hoặc chụp" hidden><div id="face-error" class="dialog-error" role="alert">${esc(message)}</div><div class="face-actions"><button class="btn btn-primary btn-full" type="button" data-action="face-device-camera" ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Mở camera thiết bị</button><button class="btn btn-primary btn-full" type="button" data-action="face-device-capture" hidden ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Chụp & đăng ký khuôn mặt</button><button class="btn btn-soft btn-full" type="button" data-action="face-device-stop" hidden ${faceDisabled ? 'disabled' : ''}>Tắt camera thiết bị</button><button class="btn btn-soft btn-full" type="button" data-action="face-upload" ${faceDisabled ? 'disabled' : ''}>${icon('upload')}Đăng ký bằng ảnh</button><button class="btn btn-soft btn-full" type="button" data-action="face-capture" ${faceDisabled ? 'disabled' : ''}>${icon('camera')}Quét webcam tại Pi</button></div><p class="modal-note">${config.mode === 'hardware' ? 'Mẫu cư dân thử lưu ở thư mục tạm riêng, không dùng FACE_DIR production. ' : ''}Camera laptop/điện thoại chỉ bật sau khi bạn đồng ý và cấp quyền; ảnh chỉ gửi khi bấm chụp. Máy chủ lưu mẫu nhận diện gắn với tài khoản, không lưu ảnh gốc. Khi nhận hàng, xác thực vẫn diễn ra tại webcam Pi ở trạm.</p>`);
     if (enrolled) modal.querySelector('.face-actions').insertAdjacentHTML('beforeend',
       '<button type="button" class="btn btn-full danger-text" data-action="face-delete">Xóa mẫu khuôn mặt</button>');
+    if (faceEnabled) void refreshAccountPortrait();
   } catch (error) { toast(error.message, true); }
   finally { actionBusy = false; }
 }
@@ -902,6 +1000,7 @@ async function enrollFace(source) {
       result = await api('face/photo', {image:image.split(',')[1]});
     }
     modal.close(); toast(result.message);
+    void refreshAccountFace();
   } catch (exc) { error.textContent = exc.message; }
   finally {
     stopFaceDeviceCamera();
@@ -1157,7 +1256,7 @@ async function refreshData(redraw = true) {
     if (epoch !== authEpoch || !user) return false;
     data = { orders: next.orders || [], slots: next.slots || [], events: next.events || [], updatedAt: next.updatedAt };
     setConnected(true);
-    if (redraw && !modal.open && page !== 'station' && !$('#order-search')?.matches(':focus')) render();
+    if (redraw && !modal.open && !['station','account'].includes(page) && !$('#order-search')?.matches(':focus')) render();
     return true;
   } catch (error) { setConnected(false); if (redraw) toast(error.message, true); return false; }
   finally { loadingState = false; }
@@ -1168,7 +1267,7 @@ function navigate(target) {
   const menuWasOpen = mobileMenu.getAttribute('aria-expanded') === 'true';
   mobileMenu.setAttribute('aria-expanded', 'false');
   const allowed = user?.role === 'viewer' ? ['overview','help'] :
-    ['station','help', ...(user ? ['overview','orders'] : []), ...(user?.role === 'admin' ? ['lockers','activity','system'] : [])];
+    ['station','help', ...(user ? ['overview','orders'] : []), ...(user?.role === 'resident' ? ['account'] : []), ...(user?.role === 'admin' ? ['lockers','activity','system'] : [])];
   page = allowed.includes(target) ? target : allowed[0];
   query = ''; filter = 'all'; orderPage = 1;
   history.replaceState(null, '', '#' + page);
@@ -1272,6 +1371,27 @@ document.addEventListener('click', async event => {
   }
   const action = button.dataset.action;
   if (!action) return;
+  if ((action === 'portrait-save' || action === 'portrait-delete') && user?.role === 'resident') {
+    const input = $('#account-portrait-file');
+    const deleting = action === 'portrait-delete';
+    const file = input?.files[0];
+    if (deleting && !window.confirm('Xóa ảnh chân dung của tài khoản này?')) return;
+    if (!deleting && (!file || file.size > 2097152)) {
+      toast('Chọn ảnh JPG hoặc PNG, tối đa 2 MB.', true);
+      return;
+    }
+    actionBusy = true;
+    button.disabled = true;
+    try {
+      const result = deleting ? await api('face/portrait', undefined, 'DELETE')
+        : await api('face/portrait', {image:(await readFaceFile(file)).split(',')[1]}, 'PUT');
+      input.value = '';
+      await refreshAccountPortrait();
+      toast(result.message);
+    } catch (error) { toast(portraitError(error), true); }
+    finally { actionBusy = false; button.disabled = false; }
+    return;
+  }
   if (action === 'issue-pickup-otp' && user?.role === 'resident') {
     button.disabled = true;
     try {
@@ -1304,6 +1424,7 @@ document.addEventListener('click', async event => {
       const result = await api('face', undefined, 'DELETE');
       modal.close();
       toast(result.message);
+      void refreshAccountFace();
     } catch (error) { toast(error.message, true); }
     finally { actionBusy = false; }
     return;
@@ -1523,6 +1644,7 @@ async function start() {
   if (active) operationUncertainDialog('Đang khôi phục lượt giao nhận trên tab này.');
   setInterval(() => { if (page === 'station' && !document.hidden) pollDiagnostics(); }, 1000);
   setInterval(pollStationInput, 250);
+  setInterval(() => { if (!document.hidden && page === 'system') void pollOtaStatus(); }, 3000);
   setInterval(() => {
     if (user?.role === 'admin' && ['overview','lockers'].includes(page) && !document.hidden) pollAdminLive();
   }, 1000);

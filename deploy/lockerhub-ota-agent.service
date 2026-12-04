@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for signed LockerHub updates
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/IoT_TuDoThongMinh
+EnvironmentFile=%h/lockerhub-ota/agent.env
+ExecStart=%h/IoT_TuDoThongMinh/.venv/bin/python -m tools.lockerhub_ota --root %h/lockerhub-ota --feed ${LOCKERHUB_OTA_FEED} --public-key %h/lockerhub-ota/release-public.pem
+TimeoutStartSec=5min
+UMask=0077

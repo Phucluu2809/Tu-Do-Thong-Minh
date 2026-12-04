@@ -1,0 +1,15 @@
+[Unit]
+Description=LockerHub gateway with versioned OTA releases
+
+[Service]
+WorkingDirectory=%h/lockerhub-ota/current
+EnvironmentFile=%h/lockerhub-ota/gateway.env
+Environment=LOCKERHUB_OTA_ROOT=%h/lockerhub-ota
+Environment=LOCKERHUB_DATA_DIR=%h/lockerhub-ota/data
+ExecStart=%h/IoT_TuDoThongMinh/.venv/bin/python -m uvicorn gateway.server:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers --no-access-log
+Restart=on-failure
+RestartSec=2
+UMask=0077
+
+[Install]
+WantedBy=default.target

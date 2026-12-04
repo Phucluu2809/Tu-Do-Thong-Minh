@@ -1,7 +1,10 @@
 import hashlib
 import io
+import os
+import tempfile
 import time
 
+from cryptography.fernet import Fernet, InvalidToken
 from gateway.domain import Problem, ScanCancelled
 from ai.camera.capture import CAMERA_LOCK, camera_open_error
 from gateway.privacy import DataProtection
@@ -9,6 +12,38 @@ from gateway.privacy import DataProtection
 
 def face_path(directory, uid):
     return directory / (hashlib.sha256(uid.encode()).hexdigest() + '.npy')
+
+
+def read_portrait(image_bytes, maximum):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as original:
+            if original.format not in ('JPEG', 'PNG') or original.width * original.height > 12000000:
+                raise Problem('Dùng ảnh JPG/PNG tối đa 12 triệu điểm ảnh.', 422)
+            image = ImageOps.exif_transpose(original).convert('RGB')
+            image.thumbnail((maximum, maximum))
+            return image
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise Problem('Không đọc được ảnh. Chọn ảnh JPG hoặc PNG hợp lệ.', 422) from exc
+
+
+def write_private_file(path, payload, *, create_only=False):
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix='.portrait-')
+    try:
+        with os.fdopen(fd, 'wb') as temporary:
+            temporary.write(payload)
+        # Publish a complete file. A concurrent first upload must reuse the winning key.
+        if create_only:
+            try:
+                os.link(name, path)
+            except FileExistsError:
+                pass
+        else:
+            os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
 
 
 class DemoFaces:
@@ -24,6 +59,47 @@ class LocalFaces:
         self.face_dir = face_dir or settings.face_dir
         self.lock = CAMERA_LOCK
         self.protection = protection
+
+    @property
+    def portrait_dir(self):
+        return self.face_dir / 'portraits'
+
+    def _portrait_path(self, uid):
+        return face_path(self.portrait_dir, uid).with_suffix('.enc')
+
+    def _portrait_cipher(self, *, create=False):
+        key = self.portrait_dir / '.key'
+        if create and not key.exists():
+            write_private_file(key, Fernet.generate_key(), create_only=True)
+        return Fernet(key.read_bytes())
+
+    def save_portrait(self, uid, photo):
+        image = read_portrait(photo, 384)
+        result = io.BytesIO()
+        image.save(result, format='JPEG', quality=85)
+        self.portrait_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cipher = self._portrait_cipher(create=True)
+        write_private_file(self._portrait_path(uid), cipher.encrypt(result.getvalue()))
+        return {'message': 'Đã lưu ảnh chân dung.'}
+
+    def portrait(self, uid):
+        path = self._portrait_path(uid)
+        try:
+            expiry_days = self.protection.face_days if self.protection else 365
+            if time.time() - path.stat().st_mtime >= expiry_days * 86400:
+                path.unlink(missing_ok=True)
+                raise FileNotFoundError()
+            encrypted = path.read_bytes()
+        except FileNotFoundError:
+            return None
+        try:
+            return self._portrait_cipher().decrypt(encrypted)
+        except (InvalidToken, OSError, ValueError) as exc:
+            raise Problem('Không đọc được ảnh chân dung đã lưu.', 503) from exc
+
+    def delete_portrait(self, uid):
+        self._portrait_path(uid).unlink(missing_ok=True)
+        return {'message': 'Đã xóa ảnh chân dung.'}
 
     def _active(self, path):
         try:
@@ -49,6 +125,17 @@ class LocalFaces:
         for path in self.face_dir.glob('*.npy'):
             if len(path.stem) == 64 and all(c in '0123456789abcdef' for c in path.stem) and not self._active(path):
                 path.unlink(missing_ok=True)
+        self.prune_portraits()
+
+    def prune_portraits(self):
+        expiry_days = self.protection.face_days if self.protection else 365
+        cutoff = time.time() - expiry_days * 86400
+        for path in self.portrait_dir.glob('*.enc'):
+            try:
+                if path.stat().st_mtime <= cutoff:
+                    path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
 
     def verify(self, uid, cancelled=None):
         import cv2
@@ -181,19 +268,9 @@ class LocalFaces:
         return {'enrolled': True, 'message': 'Đã lưu khuôn mặt cho tài khoản của bạn.'}
 
     def enroll_photo(self, uid, image_bytes):
-        import io
         import numpy as np
         import face_recognition
-        from PIL import Image, UnidentifiedImageError
-        try:
-            with Image.open(io.BytesIO(image_bytes)) as image:
-                if image.format not in ('JPEG', 'PNG') or image.width * image.height > 12000000:
-                    raise Problem('Dùng ảnh JPG/PNG tối đa 12 triệu điểm ảnh.', 422)
-                image = image.convert('RGB')
-                image.thumbnail((1280, 1280))
-                rgb = np.array(image)
-        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
-            raise Problem('Không đọc được ảnh. Chọn ảnh JPG hoặc PNG hợp lệ.', 422) from exc
+        rgb = np.array(read_portrait(image_bytes, 1280))
         locations = face_recognition.face_locations(rgb)
         if len(locations) != 1:
             raise Problem('Ảnh cần có đúng một khuôn mặt rõ, nhìn thẳng và đủ sáng.', 422)

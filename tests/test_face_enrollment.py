@@ -66,6 +66,33 @@ def test_resident_upload_uses_authenticated_uid_and_private_atomic_file(client):
     assert client.get('/api/face',headers=HEADERS).json() == {'enrolled':True}
 
 
+def test_portrait_is_encrypted_and_visible_only_to_the_owner(client):
+    path = '/api/face/portrait'
+    admin = {'Authorization':'Bearer admin'}
+    other = {'Authorization':'Bearer victim'}
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=admin).status_code == 403
+    assert client.put(path, headers=HEADERS, json=photo()).status_code == 200
+    response = client.get(path, headers=HEADERS)
+    assert response.headers['cache-control'] == 'no-store'
+    raw = base64.b64decode(response.json()['image'])
+    with Image.open(io.BytesIO(raw)) as image:
+        assert image.format == 'JPEG'
+    directory = client.app.state.settings.face_dir / 'portraits'
+    saved, = directory.glob('*.enc')
+    assert saved.read_bytes() != raw
+    assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+    assert stat.S_IMODE((directory / '.key').stat().st_mode) == 0o600
+    assert client.get(path, headers=other).json() == {'image':None}
+    assert client.get('/api/face', headers=HEADERS).json() == {'enrolled':False}
+    assert client.put(path, headers=HEADERS, json={'image':'broken'}).status_code == 422
+    assert client.get(path, headers=HEADERS).json() == response.json()
+    assert client.delete(path, headers=other).status_code == 200
+    assert saved.exists()
+    assert client.delete(path, headers=HEADERS).status_code == 200
+    assert client.get(path, headers=HEADERS).json() == {'image':None}
+
+
 def test_hardware_resident_enrollment_uses_test_directory_not_production(hardware_client):
     client, hardware_faces, production_faces = hardware_client
     login = client.post('/api/demo/login', json={'role':'resident'}).json()

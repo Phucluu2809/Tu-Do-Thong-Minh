@@ -18,6 +18,10 @@ Tài liệu này mô tả code đang có. Kiến trúc đích và tiêu chí V2 
 
 `backend/app/main.py` cung cấp import path V2, nhưng service đang dùng entrypoint cũ. Không có bước build frontend hoặc Node.js. Dependencies: `gateway/requirements.txt`, `requirements-pi.txt`, `requirements-dev.txt`, `requirements-lock.txt`.
 
+## Cập nhật ứng dụng từ xa
+
+Updater chạy riêng với gateway, tải bản ký qua HTTPS, xác minh trước khi chuẩn bị, giữ bản cũ và dùng khóa liên tiến trình khi thay phiên bản. Gateway chỉ chuyển bản khi không giữ ngăn giao nhận hay bảo trì. Nếu kiểm tra phiên bản lỗi, updater phục hồi bản cũ. Xem [hướng dẫn OTA](OTA.md).
+
 ## Luồng hiện tại
 
 Auto-close demo dùng thời gian mặc định 15 giây (`AUTO_CLOSE_HOLD_SECONDS`). Gửi hàng bắt đầu đếm khi đã đặt kiện và vùng cửa mô phỏng ổn định. Nhận hàng bắt đầu đếm từ lúc mở mỗi ngăn, LCD mô phỏng hiện `DONG SAU xx GIAY`. Hết giờ, cửa mô phỏng đóng khi kiện đã lấy và vùng cửa thông thoáng, không cần form xác nhận. Demo không gọi GPIO hoặc LCD I2C thật.

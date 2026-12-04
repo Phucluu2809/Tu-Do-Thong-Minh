@@ -15,6 +15,51 @@ def test_design_layer_is_loaded_after_legacy_styles():
     assert 'app.js?v=' in INDEX
 
 
+def test_station_menu_link_is_added_only_for_signed_in_admin():
+    assert "if (role === 'admin') links.push(['station','scan']);" in APP
+
+
+def test_topbar_uses_page_headings_instead_of_redundant_labels():
+    assert 'id="breadcrumb"' not in INDEX
+    assert "$('#breadcrumb')" not in APP
+    assert 'id="top-logout"' in INDEX
+
+
+def test_resident_account_routes_to_personal_details_and_existing_face_manager():
+    assert "if (role === 'resident') links.push(['account','user']);" in APP
+    assert "...(user?.role === 'resident' ? ['account'] : [])" in APP
+    assert 'account: renderAccount' in APP
+    account = APP.split('function renderAccount()', 1)[1].split('function orderPanel', 1)[0]
+    assert all(field in account for field in ('user.name', 'user.email', 'user.apt'))
+    assert 'data-action="face-profile"' in account
+    assert "await api('face')" in account
+
+
+def test_resident_overview_uses_full_width_orders_and_keeps_pickup_actions():
+    view = APP.split('function renderResident()', 1)[1].split('function renderAccount()', 1)[0]
+    assert 'resident-aside' not in view and 'resident-layout' not in view
+    assert '+ orderPanel(false) + strip()' in view
+    assert 'data-action="resident-pickup"' in view
+    assert "main.dataset.role = user?.role || 'guest';" in APP
+    assert 'main:is([data-page="overview"], [data-page="orders"])[data-role="resident"]' in DESIGN
+
+
+def test_station_switches_between_responsive_scan_and_manual_methods():
+    view = APP.split('function renderStation()', 1)[1].split('function diagnosticCamera(', 1)[0]
+    for element in ('station-send-methods', 'station-scan-method', 'station-manual-method',
+                    'station-face-workflow', 'station-face-method', 'pickup-otp-form'):
+        assert element in view
+    assert '.station-send-methods,' in DESIGN
+
+
+def test_portrait_controls_live_in_face_dialog():
+    account = APP.split('function renderAccount()', 1)[1].split('async function refreshAccountFace', 1)[0]
+    dialog = APP.split('async function faceDialog(', 1)[1].split("document.addEventListener('change'", 1)[0]
+    assert 'account-portrait' not in account
+    assert 'portraitControls()' in dialog
+    assert 'void refreshAccountPortrait()' in dialog
+
+
 def test_scan_notices_use_the_shared_live_region_with_modal_open():
     assert 'id="toasts" class="toasts" role="status" aria-live="polite"' in INDEX
     assert 'modal.append(toasts);' in APP

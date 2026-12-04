@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll for LockerHub releases
+
+[Timer]
+OnStartupSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

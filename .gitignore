@@ -5,6 +5,7 @@ __pycache__/
 .env
 .env.backup
 secrets/
+release-private.pem
 faces/
 service-account*.json
 *-firebase-adminsdk-*.json

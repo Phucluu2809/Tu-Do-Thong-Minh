@@ -417,6 +417,21 @@ class LockerService:
                                 referenceVerified=getattr(self.hardware, 'reference_verified', lambda _: True)(i),
                                 emptyCm=self.settings.empty_cm[i]) for i, pins in enumerate(self.settings.wiring)])
 
+    def ready_for_update(self):
+        """Accept a service restart only outside active cabinet operations."""
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            if self.maintenance_open or any(slot['phase'] for slot in self._slots()):
+                return False
+            if any(self._door_command(angle) in ('open_commanded', 'intermediate_commanded')
+                   for angle in self.hardware.angles):
+                return False
+            with self.station_input_lock:
+                return self.station_input_mode is None
+        finally:
+            self.lock.release()
+
     def _door_command(self, angle):
         """Describe the last commanded endpoint; this is not physical feedback."""
         if angle is None:

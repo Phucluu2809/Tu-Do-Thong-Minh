@@ -14,7 +14,7 @@ Ngày 03/12/2026. Bản ứng dụng `2026.12.03-compliance.1`. Phạm vi gồm 
 | **B2** | Cư dân tạo OTP 8 chữ số, 180 giây, ràng buộc với UID xác thực. Tại trạm, xác minh và thu hồi mã trong cùng phần khóa đồng bộ. Mã đã dùng, hết hạn hoặc bị thay thế bị từ chối. Store kiểm tra UID, đơn đang gửi tủ và liên kết ngăn trước khi mở. Khóa thiết bị tách khỏi tài khoản. | Hai luồng dùng cùng OTP chỉ có một luồng nhận UID. Thử sửa UID gửi lên vẫn chỉ mở ngăn đúng chủ. QR mã vận đơn tiếp tục dùng cho giao hàng, còn OTP là mã mở ngăn dùng một lần. |
 | **B3** | Gateway chỉ bind loopback. Mẫu Nginx hỗ trợ TLS 1.2/1.3 và chặn API thao tác tại tủ từ proxy. Agent heartbeat và kết nối Firebase kiểm tra chứng chỉ. Mẫu nftables giới hạn cổng và SSH theo dải quản trị. | Đã kiểm tra cú pháp firewall/SSH và kiểm tra cấu hình unit. Cần triển khai hostname, chứng chỉ và rules tại Pi rồi đo cổng từ máy khác. |
 | **B4** | Chỉ hiện preview cho phiên trạm, frame tạm trong RAM. Cư dân có thể xóa mẫu mặt của mình. Khi bật khóa dữ liệu máy chủ, nhật ký mới, dữ liệu log trong outbox và mẫu mặt mới được mã hóa Fernet. Tác vụ nền dọn sự kiện và mặt quá hạn. | Thử ciphertext trong SQLite, giải mã mẫu và xóa bản ghi quá hạn bằng dữ liệu giả. Cần cấp khóa máy chủ, sao lưu và xử lý dữ liệu cũ theo mục 5 trước nghiệm thu. |
-| **B5** | Production tắt tài khoản demo, tài liệu API công khai và các cửa DEV trong cấu hình repo. Công cụ cập nhật kiểm chữ ký Ed25519 của manifest, kiểm SHA-256 và tạo bản staging độc quyền. Bản bị sửa hoặc sai chữ ký bị từ chối. | Cần chốt và bảo vệ khóa phát hành tin cậy, xác minh tài khoản thử đã đổi hoặc thu hồi. Chưa dùng OTA. Công cụ staging không thực thi bộ cài. |
+| **B5** | Production tắt tài khoản demo, tài liệu API công khai và các cửa DEV trong cấu hình repo. Công cụ cập nhật kiểm chữ ký Ed25519 của manifest, kiểm SHA-256 và tạo bản staging độc quyền. Bản bị sửa hoặc sai chữ ký bị từ chối. | Cần chốt và bảo vệ khóa phát hành tin cậy, xác minh tài khoản thử đã đổi hoặc thu hồi. OTA gateway đã có mã tải và xác minh qua HTTPS, đợi tủ rảnh, kiểm tra bản mới và khôi phục khi lỗi. Cần nghiệm thu trên Pi. Xem [kịch bản OTA](docs/OTA.md). |
 | **B6** | Đã ghi phương án nghiệm thu khoang khóa, dây điều khiển, khóa cổng USB/UART và danh sách minh chứng ở mục 7. | Cần người tại tủ kiểm tra và chụp ảnh. Phần mềm không thể xác nhận khoang đã lắp khóa hay cổng đã che kín. |
 
 ## 2. Kiến trúc và ranh giới điều khiển
@@ -70,6 +70,7 @@ Các lệnh servo đi từ nghiệp vụ đến đúng Hardware Controller. Giao
 | Nhật ký nghiệp vụ | Admin đọc qua Gateway. Khi cấu hình khóa bảo vệ, nội dung sự kiện mới mã hóa và chỉ để ngoài lớp mã hóa thời gian cần cho dọn dữ liệu. Mặc định khi bật bảo vệ, sự kiện hết hạn sau 90 ngày. |
 | Outbox | Khi bật bảo vệ, payload ghi mới được mã hóa trước khi lưu và gửi, khóa bản ghi không chứa mã vận đơn. Outbox đã đồng bộ được dọn khi hết hạn. Outbox chưa đồng bộ được giữ để bảo toàn lần gửi lại. |
 | Mẫu nhận diện | Lưu trên Pi, định danh theo băm UID. Bản mới được mã hóa khi có khóa dữ liệu. Mặc định hết hạn sau 365 ngày khi bật bảo vệ. Cư dân có nút xóa mẫu. |
+| Ảnh chân dung hồ sơ | Cư dân chủ động tải lên và có thể xóa. Pi lưu bản JPEG thu nhỏ tối đa 384 px, mã hóa với khóa cục bộ, và chỉ trả về cho chủ tài khoản. Hạn lưu mặc định 365 ngày. Ảnh hồ sơ tách riêng với mẫu nhận diện. |
 | Đơn, ticket, receipt và nhật ký lệnh kỹ thuật | Giữ để xử lý nghiệp vụ, truy vết kết quả lệnh và chống phát lại. Tác vụ dọn sự kiện không xóa đơn đang giao nhận hoặc receipt. Với SQLite production, lưu trên volume mã hóa và giữ quyền file hạn chế. |
 
 Đặt khóa Fernet duy nhất của trạm ở môi trường tin cậy, ví dụ `/etc/lockerhub/gateway.env`. Có thể bật `LOCKERHUB_REQUIRE_DATA_PROTECTION=1` để Gateway từ chối khởi động production nếu thiếu khóa. Chọn hạn qua `LOCKERHUB_EVENT_RETENTION_DAYS` và `LOCKERHUB_FACE_RETENTION_DAYS`. Có thể sao lưu khóa trong kho bí mật để phục hồi. Khi bảo vệ đã dùng, cần giữ đúng khóa để đọc dữ liệu hoặc có quy trình luân chuyển đã thử.
@@ -85,7 +86,7 @@ Quản lý khóa Ed25519 riêng ở máy phát hành. Manifest JSON chứa `vers
   /etc/lockerhub/release-public.pem manifest.json manifest.sig release.tgz release.verified.tgz
 ```
 
-Nếu lỗi thì dừng nâng cấp. Nếu hợp lệ, sao lưu, đối chiếu phiên bản dự kiến rồi cài theo quy trình vận hành. Công cụ tạo bản đã xác minh với tên mới, tránh ghi đè file cũ. Tủ chưa dùng cập nhật OTA. Kiểm tra riêng, rồi thu hồi hoặc đổi các tài khoản và khóa từng dùng trong đợt thử.
+Nếu lỗi thì dừng nâng cấp. Nếu hợp lệ, sao lưu, đối chiếu phiên bản dự kiến rồi cài theo quy trình vận hành. Công cụ tạo bản đã xác minh với tên mới, tránh ghi đè file cũ. Tích hợp OTA cho ứng dụng gateway đã có mã và unit triển khai. Tủ thật chưa chuyển sang unit OTA. Xem [hướng dẫn OTA](docs/OTA.md). Kiểm tra riêng, rồi thu hồi hoặc đổi các tài khoản và khóa từng dùng trong đợt thử.
 
 ## 7. Nghiệm thu vật lý và vận hành
 

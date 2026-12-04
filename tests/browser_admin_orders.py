@@ -12,7 +12,7 @@ with connect('ws://127.0.0.1:9223/session',max_size=30_000_000) as socket:
     b.call('Page.navigate',{'url':URL});b.wait('document.querySelector("#station-form") !== null')
     b.click('[data-action=login]');b.click('[data-demo-role=admin]')
     b.wait('document.querySelector(".slot-grid") !== null && !document.querySelector("#modal").open')
-    b.js('location.hash="orders"');b.wait('document.querySelector("#breadcrumb").textContent==="Đơn hàng"')
+    b.js('location.hash="orders"');b.wait('document.querySelector("#main").dataset.page==="orders"')
     assert b.js('document.querySelector(\'[data-action="admin-order-delete"][data-code="GHN240810"]\').disabled')
     b.click('[data-action=admin-order-new]');b.wait('document.querySelector("#admin-order-form") !== null')
     b.fill('#admin-order-code','CRUD_QA001');b.fill('#admin-order-recipient','demo-resident')

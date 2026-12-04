@@ -1,5 +1,54 @@
 # Trạng thái phiên phát triển
 
+## Bỏ nhãn tên trang nhỏ trên thanh trên — 2026-12-04
+
+- Bỏ nhãn góc trái trên toàn ứng dụng. Tiêu đề nội dung, mục đang chọn trong menu và các nút góc phải tiếp tục hiển thị. Bộ frontend đạt 14 ca, cập nhật bộ chọn điều hướng trong kịch bản trình duyệt và kiểm tra cú pháp. `git diff --check` đạt.
+
+## Bỏ nhãn nhỏ trên trang Đơn hàng khách hàng — 2026-12-04
+
+- Ẩn nhãn Đơn hàng ở góc trái thanh trên trong trang Đơn hàng của cư dân. Nhóm frontend đạt 14 ca. Kiểm tra JavaScript với cư dân, Admin và trang Tài khoản của cư dân đạt. `git diff --check` đạt.
+
+## Tối ưu bố cục Trạm, Đơn hàng, Tài khoản và Hướng dẫn — 2026-12-04
+
+- Tăng cỡ chữ và vùng thao tác, mở rộng các trang cần dùng thêm chiều ngang. Trạm chia cách gửi bằng camera/nhập mã và nhận bằng mặt/OTP thành hai cột ở màn rộng. Tài khoản và Hướng dẫn giữ chiều cao thẻ theo nội dung.
+- Nhóm kiểm thử frontend đạt 13 ca. Firefox headless với gateway demo kiểm tra bốn trang ở 320, 390, 768, 1080, 1366 và 1920 px. Hai bố cục QR/Face production dùng template mô phỏng, không mở camera hoặc GPIO. `git diff --check` đạt.
+
+## Tăng cỡ chữ và chiều rộng trang Tổng quan khách hàng — 2026-12-04
+
+- Trang Tổng quan cư dân dùng hết chiều rộng khung nội dung, tăng chữ tiêu đề, bảng đơn và nút theo kích thước màn hình. Các thẻ số liệu xếp bốn cột từ 1080 px và hai cột trên màn hẹp.
+- Nhóm frontend đạt 12 ca. Firefox headless trên gateway demo đo cỡ chữ, số cột và kiểm tra tràn ngang ở 320, 390, 768, 1080, 1366 và 1920 px. `git diff --check` đạt.
+
+## Gọn cột phải trang Tổng quan khách hàng — 2026-12-04
+
+- Bỏ hai thẻ Tài khoản và Nhận hàng ở cột phải. Bảng đơn hàng dùng toàn bộ chiều rộng. Mục Quản lý tài khoản vẫn ở menu trái, nút Nhận hàng vẫn hiện trong thông báo khi có kiện chờ nhận.
+- Nhóm frontend đạt 12 ca. Kiểm tra render trực tiếp với trạng thái có kiện và chưa có kiện đạt. Đã cập nhật điểm điều hướng của kịch bản trình duyệt và kiểm tra cú pháp. `git diff --check` đạt.
+
+## Gộp ảnh chân dung vào Quản lý khuôn mặt — 2026-12-04
+
+- Chuyển ảnh và thao tác lưu/xóa từ thẻ riêng sang hộp thoại Quản lý khuôn mặt. Trang tài khoản hiển thị thông tin cá nhân, trạng thái nhận diện và nút mở hộp thoại. Khi API ảnh trả 404, web hướng dẫn nạp gateway mới.
+- Kiểm thử giao diện và API khuôn mặt đạt **19 ca**, một cảnh báo deprecation Starlette. Kiểm tra template bằng V8 và `git diff --check` đạt. Chưa khởi động lại gateway thật.
+
+## Hiển thị ảnh chân dung của khách hàng — 2026-12-04
+
+- Trang Quản lý tài khoản có ảnh chân dung với thao tác tải lên, thay và xóa. Ảnh được lưu dưới dạng JPEG thu nhỏ mã hóa tại Pi trong thư mục hồ sơ tách riêng, chỉ tải qua API sau khi xác thực đúng chủ tài khoản. Tủ vẫn dùng mẫu nhận diện cho việc mở ngăn. Ảnh đã hết hạn được xóa theo hạn cấu hình của mẫu mặt, mặc định 365 ngày.
+- Nhóm kiểm thử giao diện, đăng ký khuôn mặt và bảo mật đạt **27 ca**, một cảnh báo deprecation Starlette. Ca mới thử mã hóa, quyền đọc/xóa theo UID, ảnh lỗi và bảo toàn mẫu đăng ký mặt. `git diff --check` đạt. Chưa thử trình duyệt hoặc webcam thật sau bản sửa.
+
+## Quản lý tài khoản khách hàng — 2026-12-04
+
+- Thêm mục Quản lý tài khoản ở menu cư dân. Trang hiển thị họ tên, email, căn hộ, cụm tủ và trạng thái mẫu khuôn mặt. Dùng lại luồng đăng ký, thay và xóa mẫu hiện có. Trang cập nhật trạng thái sau khi thao tác, không cần lưu ảnh chân dung.
+- Kiểm thử frontend và đăng ký khuôn mặt đạt **17 ca**, một cảnh báo deprecation Starlette. Kiểm tra JavaScript với trạng thái đã đăng ký, chưa đăng ký và demo đạt. Không dùng camera thật.
+
+## Ẩn Trạm giao nhận trong menu khách hàng — 2026-12-04
+
+- Menu khách hàng bỏ liên kết Trạm giao nhận. Admin và màn hình chưa đăng nhập vẫn có liên kết này. Thay đổi chỉ áp dụng cho menu bên trái.
+- Nhóm kiểm thử frontend đạt 9 ca. Kiểm tra JavaScript trực tiếp với khách hàng, Admin, tài khoản chỉ xem và khách chưa đăng nhập đều đạt. `git diff --check` đạt.
+
+## OTA ứng dụng gateway trên Pi — 2026-12-04
+
+- Thêm công cụ phát hành ký Ed25519, agent tải qua HTTPS, kiểm tra phiên bản/manifest/SHA-256, staging giải nén giới hạn, khóa giao dịch lúc chuyển phiên bản và rollback sau health check. Bản phát hành giữ dữ liệu và cấu hình ngoài thư mục chuyển phiên bản. Gateway Admin hiện phiên bản, bản đích và trạng thái. Agent có thể đồng bộ kết quả Firestore khi được cấu hình riêng.
+- `.venv/bin/python -m pytest -q tests` đạt **338 passed, 1 warning**, exit 0. Bài tích hợp dùng HTTPS cục bộ, gói ký thử và tiến trình Uvicorn demo thực tế đã nâng `1.0.0` lên `1.1.0`, từ chối manifest `1.2.0` bị sửa và khôi phục `1.1.0` sau lỗi khởi động `1.3.0`. Bài thử dùng tiến trình riêng thay cho lệnh systemd thực tế. `systemd-analyze --user verify` và `git diff --check` đạt.
+- Chưa triển khai kho phát hành, cài unit hoặc bật đồng bộ Firestore trên Pi thật. Hướng dẫn cài và kịch bản demo trong [OTA.md](OTA.md).
+
 ## Tự đóng cửa tủ thật theo bộ đếm giao nhận — 2026-12-03
 
 - Bật `independent_close_interlock` trong profile `hardware` và `production` dựa trên xác nhận của người vận hành rằng tủ có thiết bị bảo vệ độc lập. Cùng với `AUTO_CLOSE_ENABLED=true`, gateway dùng `AUTO_CLOSE_HOLD_SECONDS=15` hiện có và gửi lệnh đóng từng ngăn sau 15 giây từ lúc mở. Web bỏ xác nhận đóng trong lượt tự động. LCD tiếp tục đếm và hiển thị ngăn đang xử lý.

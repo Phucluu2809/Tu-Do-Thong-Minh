@@ -40,3 +40,9 @@
 ## Giới hạn hiện tại
 
 Gateway production vẫn dùng Firestore trực tiếp, chưa có SQLite/outbox hay WebSocket/SSE. Xác nhận của người dùng trước lệnh đóng chưa thay thế interlock cơ khí. Không coi bản chuyển đổi V2 là hoàn tất hoặc đã nghiệm thu production.
+
+## OTA ứng dụng trên Raspberry Pi
+
+- [x] Tạo và xác minh gói ký Ed25519, tải qua HTTPS, chờ tủ rảnh, chuyển bản và tự khôi phục khi kiểm tra thất bại.
+- [x] Hiện phiên bản đang chạy, bản đích và kết quả trên trang Thông tin hệ thống của Admin.
+- [ ] Triển khai kho HTTPS, cài unit OTA và nghiệm thu trên Pi theo [kịch bản OTA](OTA.md).

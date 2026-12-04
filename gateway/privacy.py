@@ -62,10 +62,11 @@ class RetentionWorker:
 
     def run(self):
         while not self.stopping.wait(self.interval):
-            try:
-                self.store.prune_events(self.protection.event_cutoff())
-            except Exception:
-                logging.getLogger(__name__).exception('Không thể dọn nhật ký theo hạn lưu.')
+            if self.protection and hasattr(self.store, 'prune_events'):
+                try:
+                    self.store.prune_events(self.protection.event_cutoff())
+                except Exception:
+                    logging.getLogger(__name__).exception('Không thể dọn nhật ký theo hạn lưu.')
             try:
                 with self.face_lock:
                     self.faces.prune_expired()

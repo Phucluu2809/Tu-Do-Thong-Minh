@@ -35,6 +35,7 @@ from .button_logging import button_log, quiet_access_logs
 from .security import MIN_NEW_PASSWORD_LENGTH, LoginLimit, acceptable_password, firebase_password_token
 from .station_access import StationAccess, publish_cloud_heartbeat
 from .privacy import DataProtection, RetentionWorker
+from .ota_state import read_json, update_lock
 
 logger = logging.getLogger('lockerhub')
 HARDWARE_TEST_FACE_DIR = Path(tempfile.gettempdir()) / 'lockerhub-hardware-test-faces'
@@ -150,6 +151,10 @@ class AdminReviewInput(BaseModel):
 def create_app(settings=None, store=None, hardware=None, faces=None):
     quiet_access_logs()
     settings = settings or Settings()
+    ota_directory = os.getenv('LOCKERHUB_OTA_ROOT')
+    ota_root = Path(ota_directory) if ota_directory else None
+    version_file = ROOT / 'VERSION'
+    app_version = version_file.read_text().strip() if version_file.is_file() else '2026.12.03-compliance.1'
     @asynccontextmanager
     async def lifespan(app):
         protection = DataProtection.from_env() if settings.mode == 'production' else None
@@ -175,7 +180,8 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
         face_directory = HARDWARE_TEST_FACE_DIR if settings.mode == 'hardware' else settings.face_dir
         app.state.face_enrollment = LocalFaces(settings, face_dir=face_directory, protection=protection)
         selected_faces = faces or (DemoFaces() if settings.mode == 'demo' else app.state.face_enrollment)
-        maintenance_dir = (ROOT / 'data' / 'maintenance' / LockerService.digest(settings.locker)
+        data_dir = Path(os.getenv('LOCKERHUB_DATA_DIR', ROOT / 'data'))
+        maintenance_dir = (data_dir / 'maintenance' / LockerService.digest(settings.locker)
                            if settings.mode == 'production' and hardware is None else None)
         app.state.service = LockerService(selected_store, selected_hardware, selected_faces, settings,
                                           maintenance_dir=maintenance_dir)
@@ -185,7 +191,7 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
         app.state.face_enrollment_lock = threading.Lock()
         retention = (RetentionWorker(selected_store, app.state.face_enrollment, protection,
                                      app.state.face_enrollment_lock)
-                     if protection and hasattr(selected_store, 'prune_events') else None)
+                     if settings.mode != 'demo' else None)
         app.state.tokens = {}
         app.state.attempts = {}
         app.state.rate_lock = threading.Lock()
@@ -231,7 +237,14 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
 
     @app.middleware('http')
     async def headers(request, call_next):
-        response = await call_next(request)
+        if ota_root and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            with update_lock(ota_root) as acquired:
+                if acquired and not (ota_root / 'pending.json').exists():
+                    response = await call_next(request)
+                else:
+                    response = JSONResponse({'detail': 'Tủ đang chuyển phiên bản. Vui lòng thử lại.'}, status_code=503)
+        else:
+            response = await call_next(request)
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'DENY'
@@ -321,11 +334,15 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
 
     @app.get('/api/health')
     def health():
-        store = getattr(getattr(app.state, 'service', None), 'store', None)
-        return {'status': 'ok', 'version': '2026.12.03-compliance.1', 'mode': settings.mode, 'locker': settings.locker,
+        service = getattr(app.state, 'service', None)
+        store = getattr(service, 'store', None)
+        result = {'status': 'ok', 'version': app_version, 'mode': settings.mode, 'locker': settings.locker,
                 'storage': 'sqlite' if isinstance(store, SQLiteStore) else 'legacy',
                 'doorVerification': 'unavailable', 'deviceHeartbeat': access.connection(heartbeat_enabled),
                 'syncPending': store.outbox_pending() if isinstance(store, SQLiteStore) else None}
+        if ota_root:
+            result['otaReady'] = bool(service and service.ready_for_update())
+        return result
 
     @app.post('/api/device/heartbeat')
     def device_heartbeat(request: Request):
@@ -400,8 +417,7 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
         finally:
             app.state.face_enrollment_lock.release()
 
-    @app.post('/api/face/photo')
-    async def face_photo(request: Request, user=Depends(face_user)):
+    async def read_face_photo(request):
         # Read a bounded JSON payload; never accept a client-supplied UID/path.
         body = bytearray()
         async for chunk in request.stream():
@@ -418,6 +434,27 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
             raise Problem('Dữ liệu ảnh không hợp lệ.', 422)
         if not photo or len(photo) > 2097152:
             raise Problem('Chọn ảnh JPG/PNG từ 1 byte đến 2 MB.', 413)
+        return photo
+
+    @app.get('/api/face/portrait')
+    def account_portrait(user=Depends(face_user)):
+        with app.state.face_enrollment_lock:
+            photo = app.state.face_enrollment.portrait(user['uid'])
+        return {'image': base64.b64encode(photo).decode('ascii') if photo else None}
+
+    @app.put('/api/face/portrait')
+    async def save_account_portrait(request: Request, user=Depends(face_user)):
+        photo = await read_face_photo(request)
+        return await run_in_threadpool(enroll_face, user, lambda: app.state.face_enrollment.save_portrait(user['uid'], photo))
+
+    @app.delete('/api/face/portrait')
+    def delete_account_portrait(user=Depends(face_user)):
+        with app.state.face_enrollment_lock:
+            return app.state.face_enrollment.delete_portrait(user['uid'])
+
+    @app.post('/api/face/photo')
+    async def face_photo(request: Request, user=Depends(face_user)):
+        photo = await read_face_photo(request)
         return await run_in_threadpool(enroll_face, user, lambda: app.state.face_enrollment.enroll_photo(user['uid'], photo))
 
     @app.post('/api/station/face/capture', dependencies=[Depends(station)])
@@ -452,6 +489,11 @@ def create_app(settings=None, store=None, hardware=None, faces=None):
         if user['role'] != 'admin':
             raise Problem('Chỉ quản trị viên được quản lý đơn hàng.', 403)
         return user
+
+    @app.get('/api/admin/ota', dependencies=[Depends(admin_user)])
+    def ota_status():
+        state = read_json(ota_root / 'status.json') if ota_root else {}
+        return {**state, 'enabled': ota_root is not None, 'running': app_version}
 
     @app.post('/api/admin/dev/reset', dependencies=[Depends(station_access)])
     def admin_dev_reset(data: DevResetInput, user=Depends(admin_user)):
